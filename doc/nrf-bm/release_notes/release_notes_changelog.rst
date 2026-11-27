@@ -121,6 +121,7 @@ Filesystem
     * An issue where a failing operation result would not be cleared before processing the next operation.
     * An issue with how the data write pointer was moved during the garbage collection step which could result in the loss of entries.
     * An issue where a write operation after garbage collection could write the data with incorrect length.
+    * An issue with initialization where the device could get stuck in the garbage collection step.
 
 Memfault
 --------
