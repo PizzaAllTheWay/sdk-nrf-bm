@@ -116,7 +116,10 @@ Filesystem
 
 * :ref:`lib_bm_zms`:
 
-  * Fixed an issue where a failing operation result would not be cleared before processing the next operation.
+  * Fixed:
+
+    * An issue where a failing operation result would not be cleared before processing the next operation.
+    * An issue with how the data write pointer was moved during the garbage collection step which could result in the loss of entries.
 
 Memfault
 --------
