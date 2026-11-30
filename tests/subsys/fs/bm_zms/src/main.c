@@ -927,6 +927,54 @@ ZTEST_F(bm_zms, test_zms_gc_power_cut)
 	}
 }
 
+static struct bm_zms_fs *cycle_fs;
+static uint8_t cycle_expected;
+static bool cycle_changed;
+
+static int cycle_check_read(const struct bm_storage *storage, uint32_t src, void *dest,
+			    uint32_t len)
+{
+	if (cycle_fs && (cycle_fs->sector_cycle != cycle_expected)) {
+		cycle_changed = true;
+	}
+	return real_api->read(storage, src, dest, len);
+}
+
+/*
+ * Test that bm_zms_calc_free_space() does not change fs->sector_cycle while it runs.
+ * A write step can run in an interrupt during the call, and it builds its ATE with
+ * fs->sector_cycle.
+ */
+ZTEST_F(bm_zms, test_zms_calc_free_space_keeps_cycle)
+{
+	int err;
+	ssize_t len;
+	uint32_t data = 1;
+
+	real_api = fixture->config.storage_api;
+	power_cut_api = *real_api;
+	power_cut_api.read = cycle_check_read;
+	fixture->config.storage_api = &power_cut_api;
+
+	err = bm_zms_mount(&fixture->fs, &fixture->config);
+	wait_for_mount();
+	zassert_true(err == 0, "bm_zms_mount call failure");
+
+	len = bm_zms_write(&fixture->fs, 1, &data, sizeof(data));
+	wait_for_write();
+	zassert_equal(len, sizeof(data), "bm_zms_write failed");
+
+	/* Each storage read during the call checks fs->sector_cycle. */
+	cycle_expected = fixture->fs.sector_cycle;
+	cycle_changed = false;
+	cycle_fs = &fixture->fs;
+	len = bm_zms_calc_free_space(&fixture->fs);
+	cycle_fs = NULL;
+
+	zassert_true(len >= 0, "bm_zms_calc_free_space failed: %d", len);
+	zassert_false(cycle_changed, "fs->sector_cycle changed during bm_zms_calc_free_space()");
+}
+
 /*
  * zms_recover_last_ate() scans allocation table slots downwards from the end
  * of a sector. As it finds external-data ATEs, their offset and aligned data

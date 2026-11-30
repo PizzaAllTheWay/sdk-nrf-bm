@@ -1103,7 +1103,8 @@ static int zms_flash_write_entry(struct bm_zms_fs *fs)
 
 /* Search for the last valid ATE written in a sector and also update data write address
  */
-static int zms_recover_last_ate(struct bm_zms_fs *fs, uint64_t *addr, uint64_t *data_wra)
+static int zms_recover_last_ate(struct bm_zms_fs *fs, uint64_t *addr, uint64_t *data_wra,
+				uint8_t cycle_cnt)
 {
 	uint64_t data_end_addr;
 	uint64_t ate_end_addr;
@@ -1125,7 +1126,7 @@ static int zms_recover_last_ate(struct bm_zms_fs *fs, uint64_t *addr, uint64_t *
 		if (rc) {
 			return rc;
 		}
-		if (zms_ate_valid(fs, &end_ate)) {
+		if (zms_ate_valid_different_sector(fs, &end_ate, cycle_cnt)) {
 			/* Found a valid ATE.
 			 * Unconditionally update ATE write address.
 			 * Only update data end address for entry with data.
@@ -1836,7 +1837,7 @@ static int zms_init(void)
 		 */
 		uint64_t ate_wra = cur_op.init.addr, data_wra = cur_op.init.data_wra;
 
-		rc = zms_recover_last_ate(fs, &ate_wra, &data_wra);
+		rc = zms_recover_last_ate(fs, &ate_wra, &data_wra, fs->sector_cycle);
 		cur_op.init.addr = ate_wra;
 		cur_op.init.data_wra = data_wra;
 		if (rc) {
@@ -2447,9 +2448,6 @@ ssize_t bm_zms_calc_free_space(struct bm_zms_fs *fs)
 		}
 	} while (step_addr != fs->ate_wra);
 
-	/* we must keep the sector_cycle before we start looking into special cases */
-	current_cycle = fs->sector_cycle;
-
 	/* Let's look now for special cases where some sectors have only ATEs with
 	 * small data size.
 	 */
@@ -2471,8 +2469,7 @@ ssize_t bm_zms_calc_free_space(struct bm_zms_fs *fs)
 			free_space -= fs->ate_size;
 		} else if (!sec_closed) {
 			/* sector is open, let's recover the last ATE */
-			fs->sector_cycle = empty_ate.cycle_cnt;
-			rc = zms_recover_last_ate(fs, &step_addr, &data_wra);
+			rc = zms_recover_last_ate(fs, &step_addr, &data_wra, empty_ate.cycle_cnt);
 			if (rc) {
 				return rc;
 			}
@@ -2481,8 +2478,6 @@ ssize_t bm_zms_calc_free_space(struct bm_zms_fs *fs)
 			}
 		}
 	}
-	/* restore sector cycle */
-	fs->sector_cycle = current_cycle;
 
 	return free_space;
 }

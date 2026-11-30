@@ -123,6 +123,7 @@ Filesystem
     * An issue where a write operation after garbage collection could write the data with incorrect length.
     * An issue with initialization where the device could get stuck in the garbage collection step.
     * An issue with initialization where entry data could be read as an allocation table entry, which could result in reading incorrect values.
+    * An issue where calling the :c:func:`bm_zms_calc_free_space` function during a write operation could result in the loss of that write.
 
 Memfault
 --------
